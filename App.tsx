@@ -1,0 +1,181 @@
+
+import React, { useState } from 'react';
+import { Hero } from './components/Hero';
+import { UploadZone } from './components/UploadZone';
+import { AnalysisView } from './components/AnalysisView';
+import { ResultGallery } from './components/ResultGallery';
+import { AppState, AnalysisStatus, AspectRatio, SkinTone } from './types';
+import * as GeminiService from './services/geminiService';
+import { AlertCircle, RotateCcw } from 'lucide-react';
+
+export default function App() {
+  const [state, setState] = useState<AppState>({
+    originalImage: null,
+    status: AnalysisStatus.IDLE,
+    analysis: null,
+    result: null,
+    selectedRatio: "1:1",
+    selectedSkinTone: "Medium",
+    error: null
+  });
+
+  const handleImageSelect = async (base64: string) => {
+    setState(prev => ({ 
+      ...prev, 
+      originalImage: base64, 
+      status: AnalysisStatus.ANALYZING, 
+      error: null,
+      result: null 
+    }));
+
+    try {
+      const analysis = await GeminiService.analyzeClothImage(base64);
+      setState(prev => ({
+        ...prev,
+        status: AnalysisStatus.IDLE, // Ready for next step
+        analysis
+      }));
+    } catch (err: any) {
+      setState(prev => ({
+        ...prev,
+        status: AnalysisStatus.ERROR,
+        error: err.message
+      }));
+    }
+  };
+
+  const handleGenerate = async (feedback?: string) => {
+    if (!state.originalImage || !state.analysis) return;
+
+    // Keep the current result visible if we are just regenerating, but set status
+    setState(prev => ({ 
+      ...prev, 
+      status: AnalysisStatus.GENERATING, 
+      error: null 
+    }));
+
+    try {
+      // Parallel execution for speed
+      const [image, hashtags] = await Promise.all([
+        GeminiService.generateLifestyleImage(
+          state.originalImage, 
+          state.analysis, 
+          state.selectedRatio,
+          state.selectedSkinTone,
+          feedback // Pass user feedback if present
+        ),
+        GeminiService.generateHashtags(state.analysis)
+      ]);
+
+      setState(prev => ({
+        ...prev,
+        status: AnalysisStatus.COMPLETE,
+        result: {
+          imageUrl: image,
+          hashtags: hashtags
+        }
+      }));
+    } catch (err: any) {
+      setState(prev => ({
+        ...prev,
+        status: AnalysisStatus.ERROR,
+        error: err.message
+      }));
+    }
+  };
+
+  const handleReset = () => {
+    setState({
+      originalImage: null,
+      status: AnalysisStatus.IDLE,
+      analysis: null,
+      result: null,
+      selectedRatio: "1:1",
+      selectedSkinTone: "Medium",
+      error: null
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-slate-50 selection:bg-brand-500/30">
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute -top-[20%] -left-[10%] w-[50%] h-[50%] bg-brand-900/20 rounded-full blur-[120px]" />
+        <div className="absolute top-[20%] -right-[10%] w-[40%] h-[40%] bg-indigo-900/20 rounded-full blur-[100px]" />
+      </div>
+
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
+        <nav className="flex justify-between items-center py-6 border-b border-slate-800 mb-8">
+            <div className="text-xl font-bold tracking-tight text-white">InstaCloth.ai</div>
+            {state.originalImage && (
+              <button 
+                onClick={handleReset}
+                className="text-sm text-slate-400 hover:text-white flex items-center gap-2 transition-colors"
+              >
+                <RotateCcw className="w-4 h-4" /> Start Over
+              </button>
+            )}
+        </nav>
+
+        {!state.originalImage ? (
+          <div className="space-y-12 animate-in fade-in zoom-in duration-500">
+            <Hero />
+            <UploadZone 
+              onImageSelected={handleImageSelect} 
+              disabled={state.status === AnalysisStatus.ANALYZING} 
+            />
+          </div>
+        ) : (
+          <div className="flex flex-col items-center animate-in slide-in-from-bottom-4 duration-500">
+             {/* Original Image Preview (Small) */}
+             <div className="w-32 h-32 rounded-lg overflow-hidden border-2 border-slate-700 shadow-lg mb-6 relative group">
+                <img 
+                  src={`data:image/jpeg;base64,${state.originalImage}`} 
+                  alt="Original" 
+                  className="w-full h-full object-cover" 
+                />
+                <div className="absolute inset-0 bg-black/50 flex items-center justify-center text-xs text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                  Original
+                </div>
+             </div>
+
+             {state.status === AnalysisStatus.ANALYZING && (
+               <div className="text-center py-12">
+                 <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-brand-500 border-t-transparent mb-4"></div>
+                 <h2 className="text-xl font-semibold text-white">Analyzing & Researching Market Trends...</h2>
+                 <p className="text-slate-400">Identifying style, age group, and viral photography styles.</p>
+               </div>
+             )}
+
+             {state.analysis && state.status !== AnalysisStatus.ANALYZING && !state.result && (
+               <AnalysisView 
+                 analysis={state.analysis}
+                 selectedRatio={state.selectedRatio}
+                 selectedSkinTone={state.selectedSkinTone}
+                 onRatioChange={(r) => setState(prev => ({ ...prev, selectedRatio: r }))}
+                 onSkinToneChange={(t) => setState(prev => ({ ...prev, selectedSkinTone: t }))}
+                 onGenerate={() => handleGenerate()}
+                 isGenerating={state.status === AnalysisStatus.GENERATING}
+               />
+             )}
+
+             {state.result && (
+               <ResultGallery 
+                  result={state.result} 
+                  onRegenerate={(feedback) => handleGenerate(feedback)}
+                  isRegenerating={state.status === AnalysisStatus.GENERATING}
+               />
+             )}
+
+             {state.error && (
+               <div className="mt-8 p-4 bg-red-900/20 border border-red-800 rounded-lg flex items-center gap-3 text-red-200">
+                 <AlertCircle className="w-5 h-5" />
+                 <p>{state.error}</p>
+                 <button onClick={() => setState(prev => ({...prev, error: null, status: prev.analysis ? AnalysisStatus.IDLE : AnalysisStatus.IDLE}))} className="ml-auto text-sm underline hover:text-white">Retry</button>
+               </div>
+             )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
