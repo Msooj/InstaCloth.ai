@@ -1,12 +1,12 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Hero } from './components/Hero';
 import { UploadZone } from './components/UploadZone';
 import { AnalysisView } from './components/AnalysisView';
 import { ResultGallery } from './components/ResultGallery';
 import { AppState, AnalysisStatus, AspectRatio, SkinTone } from './types';
 import * as GeminiService from './services/geminiService';
-import { AlertCircle, RotateCcw } from 'lucide-react';
+import { AlertCircle, RotateCcw, Key } from 'lucide-react';
 
 export default function App() {
   const [state, setState] = useState<AppState>({
@@ -19,7 +19,38 @@ export default function App() {
     error: null
   });
 
+  const [hasKey, setHasKey] = useState(false);
+
+  // Check for API Key on mount
+  useEffect(() => {
+    const checkKey = async () => {
+      if (process.env.API_KEY) {
+        setHasKey(true);
+        return;
+      }
+      const aistudio = (window as any).aistudio;
+      if (aistudio) {
+        const selected = await aistudio.hasSelectedApiKey();
+        setHasKey(selected);
+      }
+    };
+    checkKey();
+  }, []);
+
+  const handleSelectKey = async () => {
+    const aistudio = (window as any).aistudio;
+    if (aistudio) {
+      await aistudio.openSelectKey();
+      // Assume success to prevent race condition, user can retry if it fails
+      setHasKey(true); 
+    }
+  };
+
   const handleImageSelect = async (base64: string) => {
+    if (!hasKey) {
+        await handleSelectKey();
+    }
+    
     setState(prev => ({ 
       ...prev, 
       originalImage: base64, 
@@ -39,7 +70,7 @@ export default function App() {
       setState(prev => ({
         ...prev,
         status: AnalysisStatus.ERROR,
-        error: err.message
+        error: err.message || "Failed to analyze image"
       }));
     }
   };
@@ -79,7 +110,7 @@ export default function App() {
       setState(prev => ({
         ...prev,
         status: AnalysisStatus.ERROR,
-        error: err.message
+        error: err.message || "Generation failed"
       }));
     }
   };
@@ -106,15 +137,33 @@ export default function App() {
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
         <nav className="flex justify-between items-center py-6 border-b border-slate-800 mb-8">
             <div className="text-xl font-bold tracking-tight text-white">InstaCloth.ai</div>
-            {state.originalImage && (
-              <button 
-                onClick={handleReset}
-                className="text-sm text-slate-400 hover:text-white flex items-center gap-2 transition-colors"
-              >
-                <RotateCcw className="w-4 h-4" /> Start Over
-              </button>
-            )}
+            <div className="flex gap-4 items-center">
+              {!hasKey && (
+                <button 
+                  onClick={handleSelectKey}
+                  className="text-sm bg-yellow-600/20 text-yellow-500 px-3 py-1 rounded-full border border-yellow-600/50 hover:bg-yellow-600/30 transition-colors flex items-center gap-2"
+                >
+                  <Key className="w-3 h-3" /> Connect API Key
+                </button>
+              )}
+              {state.originalImage && (
+                <button 
+                  onClick={handleReset}
+                  className="text-sm text-slate-400 hover:text-white flex items-center gap-2 transition-colors"
+                >
+                  <RotateCcw className="w-4 h-4" /> Start Over
+                </button>
+              )}
+            </div>
         </nav>
+
+        {!hasKey && !state.originalImage && (
+             <div className="mb-8 p-4 bg-blue-900/20 border border-blue-800 rounded-lg flex items-center gap-3 text-blue-200 justify-center">
+                <AlertCircle className="w-5 h-5" />
+                <p>Please select a Google Cloud Project with Billing enabled to use the AI models.</p>
+                <button onClick={handleSelectKey} className="ml-2 font-bold underline hover:text-white">Select Key</button>
+            </div>
+        )}
 
         {!state.originalImage ? (
           <div className="space-y-12 animate-in fade-in zoom-in duration-500">

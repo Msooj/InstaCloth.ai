@@ -2,8 +2,21 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { ClothAnalysis, AspectRatio, SkinTone } from "../types";
 
-// Initialize Gemini Client
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+// Helper function to initialize the AI client only when needed
+const getAiClient = () => {
+  // @ts-ignore - Check for global AI Studio key helper if process.env is missing in this specific environment
+  if (typeof window !== 'undefined' && window.aistudio && window.aistudio.apiKey) {
+      // @ts-ignore
+      return new GoogleGenAI({ apiKey: window.aistudio.apiKey });
+  }
+  
+  // Fallback to standard process.env
+  if (process.env.API_KEY) {
+    return new GoogleGenAI({ apiKey: process.env.API_KEY });
+  }
+
+  throw new Error("API Key is missing. Please ensure you have selected a Google Cloud Project.");
+};
 
 /**
  * Analyzes the uploaded image to identify cloth type and age group.
@@ -11,6 +24,7 @@ const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
  */
 export const analyzeClothImage = async (base64Image: string): Promise<ClothAnalysis> => {
   try {
+    const ai = getAiClient();
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: {
@@ -52,7 +66,7 @@ export const analyzeClothImage = async (base64Image: string): Promise<ClothAnaly
 
   } catch (error) {
     console.error("Analysis Error:", error);
-    throw new Error("Failed to analyze the image. Please try again.");
+    throw error;
   }
 };
 
@@ -68,6 +82,8 @@ export const generateLifestyleImage = async (
   userFeedback?: string
 ): Promise<string> => {
   try {
+    const ai = getAiClient();
+    
     // Specialized lighting instructions to ensure equity across skin tones
     const skinToneLightingMap: Record<SkinTone, string> = {
       "Fair": "Soft, diffused daylight to maintain skin texture without washout.",
@@ -131,7 +147,7 @@ export const generateLifestyleImage = async (
     throw new Error("No image generated.");
   } catch (error) {
     console.error("Generation Error:", error);
-    throw new Error("Failed to generate the lifestyle image.");
+    throw error;
   }
 };
 
@@ -140,6 +156,7 @@ export const generateLifestyleImage = async (
  */
 export const generateHashtags = async (analysis: ClothAnalysis): Promise<string[]> => {
   try {
+    const ai = getAiClient();
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: `Generate 25 viral, high-reach, and niche Instagram hashtags for a post selling a ${analysis.clothType} for ${analysis.ageGroup}.
