@@ -1,4 +1,3 @@
-
 import { GoogleGenAI, Type } from "@google/genai";
 import { ClothAnalysis, AspectRatio, SkinTone } from "../types";
 
@@ -13,17 +12,20 @@ const getAiClient = () => {
       apiKey = window.aistudio.apiKey;
   }
   
-  // 2. Check for standard process.env (Node/Webpack/Vite replacement)
-  // Safely check if process exists to avoid ReferenceError in pure browser envs
-  if (!apiKey && typeof process !== 'undefined' && process.env) {
-    apiKey = process.env.API_KEY;
+  // 2. Check for standard process.env (Injected by Vite define in vite.config.ts)
+  if (!apiKey) {
+    try {
+      apiKey = process.env.API_KEY;
+    } catch (e) {
+      // Ignore ReferenceError if process is not defined
+    }
   }
 
   if (apiKey) {
     return new GoogleGenAI({ apiKey });
   }
 
-  throw new Error("API Key is missing. If deploying, please set 'API_KEY' in your environment variables.");
+  throw new Error("API Key is missing. Please check your .env file or configuration.");
 };
 
 /**

@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { Hero } from './components/Hero';
 import { UploadZone } from './components/UploadZone';
@@ -31,18 +30,19 @@ export default function App() {
         setIsAIStudioEnv(true);
         try {
           const selected = await aistudio.hasSelectedApiKey();
-          // Only rely on this if we don't already have an env key
-          if (!process.env.API_KEY) {
-             setHasKey(selected);
-          }
+          setHasKey(selected);
         } catch (e) {
           console.error("Error checking AI Studio key:", e);
         }
       }
 
-      // 2. Check Env Vars (Takes precedence or complements)
-      if (process.env.API_KEY) {
-        setHasKey(true);
+      // 2. Check process.env (Injected by Vite)
+      try {
+        if (process.env.API_KEY) {
+          setHasKey(true);
+        }
+      } catch (e) {
+        // process is undefined
       }
     };
     checkKey();
@@ -71,7 +71,11 @@ export default function App() {
     }
 
     // 2. Re-verify availability of key via Env or Global
-    const envKeyExists = !!process.env.API_KEY;
+    let envKeyExists = false;
+    try {
+      envKeyExists = !!process.env.API_KEY;
+    } catch (e) {}
+    
     const aiStudioKeyExists = !!((window as any).aistudio?.apiKey);
 
     if (!currentHasKey && !envKeyExists && !aiStudioKeyExists) {
