@@ -155,17 +155,21 @@ export default function App() {
     }));
 
     try {
-      // Parallel execution for speed
-      const [image, hashtags] = await Promise.all([
-        GeminiService.generateLifestyleImage(
-          state.originalImage, 
-          state.analysis, 
-          state.selectedRatio,
-          state.selectedSkinTone,
-          feedback // Pass user feedback if present
-        ),
-        GeminiService.generateHashtags(state.analysis)
-      ]);
+      // SEQUENTIAL EXECUTION to prevent Rate Limit (429) errors on Free Tier
+      // 1. Generate Image (Heavy task)
+      const image = await GeminiService.generateLifestyleImage(
+        state.originalImage, 
+        state.analysis, 
+        state.selectedRatio,
+        state.selectedSkinTone,
+        feedback
+      );
+
+      // 2. Generate Hashtags (Light task)
+      // Small artificial delay to ensure we don't hit the RPM limit instantly
+      await new Promise(r => setTimeout(r, 1000));
+      
+      const hashtags = await GeminiService.generateHashtags(state.analysis);
 
       setState(prev => ({
         ...prev,

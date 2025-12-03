@@ -60,7 +60,7 @@ export const validateConnection = async (): Promise<boolean> => {
 /**
  * Robust retry wrapper for API calls to handle 429 Rate Limits
  */
-async function retryOperation<T>(operation: () => Promise<T>, retries = 3, delay = 2000): Promise<T> {
+async function retryOperation<T>(operation: () => Promise<T>, retries = 5, delay = 2000): Promise<T> {
   try {
     return await operation();
   } catch (error: any) {
@@ -217,7 +217,7 @@ export const generateLifestyleImage = async (
       console.error("Generation Error:", error);
       throw error;
     }
-  }, 3, 2500); // 3 retries, starting with 2.5s delay for image gen as it is heavier
+  }, 5, 2000); // 5 retries max for image gen
 };
 
 /**
