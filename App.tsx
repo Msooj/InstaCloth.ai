@@ -30,15 +30,17 @@ export default function App() {
       // 1. Check process.env (Injected by Vite)
       try {
         // @ts-ignore
-        if (process.env.API_KEY && process.env.API_KEY.length > 0) {
+        const envKey = process.env.API_KEY;
+        if (typeof envKey === 'string' && envKey.length > 0) {
           keyFound = true;
         }
       } catch (e) {
-        // process undefined
+        // process undefined or other error
       }
 
       // 2. Check AI Studio
-      const aistudio = (window as any).aistudio;
+      // @ts-ignore
+      const aistudio = window.aistudio;
       if (aistudio) {
         setIsAIStudioEnv(true);
         try {
@@ -55,7 +57,8 @@ export default function App() {
   }, []);
 
   const handleSelectKey = async (): Promise<boolean> => {
-    const aistudio = (window as any).aistudio;
+    // @ts-ignore
+    const aistudio = window.aistudio;
     if (aistudio) {
       try {
         await aistudio.openSelectKey();
@@ -85,7 +88,8 @@ export default function App() {
     // Double check env var just in case
     try {
       // @ts-ignore
-      if (process.env.API_KEY) currentHasKey = true;
+      const envKey = process.env.API_KEY;
+      if (typeof envKey === 'string' && envKey.length > 0) currentHasKey = true;
     } catch(e) {}
 
     if (!currentHasKey && isAIStudioEnv) {
@@ -278,7 +282,7 @@ export default function App() {
                         Get API Key <ExternalLink className="w-3 h-3" />
                       </a>
                       <span className="hidden sm:inline text-blue-400">•</span>
-                      <span className="text-sm opacity-80">Set <code>API_KEY</code> in your environment variables.</span>
+                      <span className="text-sm opacity-80">Check <code>.env</code> file.</span>
                    </div>
                 )}
             </div>
