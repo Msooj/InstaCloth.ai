@@ -166,8 +166,8 @@ export default function App() {
       );
 
       // 2. Generate Hashtags (Light task)
-      // Small artificial delay to ensure we don't hit the RPM limit instantly
-      await new Promise(r => setTimeout(r, 1000));
+      // Artificial delay increased to 3s to clear RPM bucket
+      await new Promise(r => setTimeout(r, 3000));
       
       const hashtags = await GeminiService.generateHashtags(state.analysis);
 

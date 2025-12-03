@@ -58,9 +58,63 @@ export const validateConnection = async (): Promise<boolean> => {
 };
 
 /**
- * Robust retry wrapper for API calls to handle 429 Rate Limits
+ * Helper to resize image base64 to reduce token usage.
+ * Large images hit quota limits immediately.
  */
-async function retryOperation<T>(operation: () => Promise<T>, retries = 5, delay = 2000): Promise<T> {
+const resizeImageBase64 = (base64: string, maxDim: number = 1024): Promise<string> => {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined') {
+      resolve(base64);
+      return;
+    }
+    
+    const img = new Image();
+    img.src = `data:image/jpeg;base64,${base64}`;
+    
+    img.onerror = () => resolve(base64); // Fallback
+
+    img.onload = () => {
+      let w = img.width;
+      let h = img.height;
+      
+      // If already small enough, return original
+      if (w <= maxDim && h <= maxDim) {
+          resolve(base64); 
+          return;
+      }
+
+      // Calculate new dimensions maintaining aspect ratio
+      if (w > h) {
+          h = Math.round((h * maxDim) / w);
+          w = maxDim;
+      } else {
+          w = Math.round((w * maxDim) / h);
+          h = maxDim;
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(base64);
+        return;
+      }
+      
+      ctx.drawImage(img, 0, 0, w, h);
+      
+      // Compress to JPEG 0.8 quality to save tokens/bandwidth
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+      resolve(dataUrl.split(',')[1]); 
+    };
+  });
+};
+
+/**
+ * Robust retry wrapper for API calls to handle 429 Rate Limits.
+ * Features aggressive exponential backoff for Free Tier.
+ */
+async function retryOperation<T>(operation: () => Promise<T>, retries = 5, delay = 4000): Promise<T> {
   try {
     return await operation();
   } catch (error: any) {
@@ -70,14 +124,21 @@ async function retryOperation<T>(operation: () => Promise<T>, retries = 5, delay
       (error.message && (error.message.includes('429') || error.message.includes('quota') || error.message.includes('RESOURCE_EXHAUSTED')));
 
     if (retries > 0 && isRateLimit) {
-      console.warn(`Rate limit hit. Retrying in ${delay}ms... (${retries} retries left)`);
-      await new Promise(resolve => setTimeout(resolve, delay));
-      return retryOperation(operation, retries - 1, delay * 2); // Exponential backoff
+      // Add randomness (jitter) to prevent thundering herd
+      const jitter = Math.random() * 1000;
+      const waitTime = delay + jitter;
+      
+      console.warn(`Rate limit hit. Retrying in ${(waitTime/1000).toFixed(1)}s... (${retries} retries left)`);
+      
+      await new Promise(resolve => setTimeout(resolve, waitTime));
+      
+      // Aggressive backoff: 4s -> 8s -> 16s -> 32s
+      return retryOperation(operation, retries - 1, delay * 2); 
     }
     
     // Enrich error message for user
     if (isRateLimit) {
-       throw new Error("Server is busy (Rate Limit Exceeded). Please try again in a moment.");
+       throw new Error("Server is busy (Rate Limit Exceeded). Please wait a minute and try again.");
     }
     throw error;
   }
@@ -90,6 +151,9 @@ async function retryOperation<T>(operation: () => Promise<T>, retries = 5, delay
 export const analyzeClothImage = async (base64Image: string): Promise<ClothAnalysis> => {
   return retryOperation(async () => {
     try {
+      // Resize to save tokens
+      const optimizedImage = await resizeImageBase64(base64Image, 800);
+      
       const ai = getAiClient();
       const response = await ai.models.generateContent({
         model: 'gemini-2.5-flash',
@@ -98,7 +162,7 @@ export const analyzeClothImage = async (base64Image: string): Promise<ClothAnaly
             {
               inlineData: {
                 mimeType: 'image/jpeg',
-                data: base64Image
+                data: optimizedImage
               }
             },
             {
@@ -150,6 +214,9 @@ export const generateLifestyleImage = async (
 ): Promise<string> => {
   return retryOperation(async () => {
     try {
+      // Resize original for generation reference - helps reduce input token count drastically
+      const optimizedImage = await resizeImageBase64(base64Original, 1024);
+
       const ai = getAiClient();
       
       // Specialized lighting instructions to ensure equity across skin tones
@@ -187,7 +254,7 @@ export const generateLifestyleImage = async (
             {
               inlineData: {
                 mimeType: 'image/jpeg',
-                data: base64Original
+                data: optimizedImage
               }
             },
             {
@@ -217,7 +284,7 @@ export const generateLifestyleImage = async (
       console.error("Generation Error:", error);
       throw error;
     }
-  }, 5, 2000); // 5 retries max for image gen
+  }, 5, 4000); // Start with 4s delay for rate limits
 };
 
 /**
