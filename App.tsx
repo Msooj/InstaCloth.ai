@@ -24,33 +24,62 @@ export default function App() {
   // Check for API Key on mount
   useEffect(() => {
     const checkKey = async () => {
+      // 1. Check Env Vars
       if (process.env.API_KEY) {
         setHasKey(true);
         return;
       }
+      
+      // 2. Check AI Studio Helper
       const aistudio = (window as any).aistudio;
       if (aistudio) {
-        const selected = await aistudio.hasSelectedApiKey();
-        setHasKey(selected);
+        try {
+          const selected = await aistudio.hasSelectedApiKey();
+          setHasKey(selected);
+        } catch (e) {
+          console.error("Error checking AI Studio key:", e);
+        }
       }
     };
     checkKey();
   }, []);
 
-  const handleSelectKey = async () => {
+  const handleSelectKey = async (): Promise<boolean> => {
     const aistudio = (window as any).aistudio;
     if (aistudio) {
-      await aistudio.openSelectKey();
-      // Assume success to prevent race condition, user can retry if it fails
-      setHasKey(true); 
+      try {
+        await aistudio.openSelectKey();
+        setHasKey(true);
+        return true;
+      } catch (e) {
+        console.error("Key selection failed:", e);
+        return false;
+      }
     }
+    return false;
   };
 
   const handleImageSelect = async (base64: string) => {
-    if (!hasKey) {
-        await handleSelectKey();
+    // 1. Ensure we have a key or attempt to get one
+    let currentHasKey = hasKey;
+    if (!currentHasKey) {
+        currentHasKey = await handleSelectKey();
+    }
+
+    // 2. Re-verify availability of key via Env or Global
+    const envKeyExists = !!process.env.API_KEY;
+    const aiStudioKeyExists = !!((window as any).aistudio?.apiKey);
+
+    if (!currentHasKey && !envKeyExists && !aiStudioKeyExists) {
+      setState(prev => ({
+        ...prev,
+        status: AnalysisStatus.ERROR,
+        error: "Configuration Error: API Key missing. If this is a deployed app, please set the 'API_KEY' environment variable."
+      }));
+      return;
     }
     
+    // 3. Proceed with analysis
     setState(prev => ({ 
       ...prev, 
       originalImage: base64, 
@@ -172,6 +201,13 @@ export default function App() {
               onImageSelected={handleImageSelect} 
               disabled={state.status === AnalysisStatus.ANALYZING} 
             />
+             {state.error && !state.analysis && (
+               <div className="max-w-xl mx-auto mt-8 p-4 bg-red-900/20 border border-red-800 rounded-lg flex items-center gap-3 text-red-200">
+                 <AlertCircle className="w-5 h-5 flex-shrink-0" />
+                 <p className="text-sm">{state.error}</p>
+                 <button onClick={() => setState(prev => ({...prev, error: null}))} className="ml-auto text-sm underline hover:text-white">Dismiss</button>
+               </div>
+             )}
           </div>
         ) : (
           <div className="flex flex-col items-center animate-in slide-in-from-bottom-4 duration-500">

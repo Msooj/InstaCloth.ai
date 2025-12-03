@@ -4,18 +4,26 @@ import { ClothAnalysis, AspectRatio, SkinTone } from "../types";
 
 // Helper function to initialize the AI client only when needed
 const getAiClient = () => {
-  // @ts-ignore - Check for global AI Studio key helper if process.env is missing in this specific environment
+  let apiKey: string | undefined;
+
+  // 1. Check for AI Studio (IDX/Cloud Shell) specific global
+  // @ts-ignore
   if (typeof window !== 'undefined' && window.aistudio && window.aistudio.apiKey) {
       // @ts-ignore
-      return new GoogleGenAI({ apiKey: window.aistudio.apiKey });
+      apiKey = window.aistudio.apiKey;
   }
   
-  // Fallback to standard process.env
-  if (process.env.API_KEY) {
-    return new GoogleGenAI({ apiKey: process.env.API_KEY });
+  // 2. Check for standard process.env (Node/Webpack/Vite replacement)
+  // Safely check if process exists to avoid ReferenceError in pure browser envs
+  if (!apiKey && typeof process !== 'undefined' && process.env) {
+    apiKey = process.env.API_KEY;
   }
 
-  throw new Error("API Key is missing. Please ensure you have selected a Google Cloud Project.");
+  if (apiKey) {
+    return new GoogleGenAI({ apiKey });
+  }
+
+  throw new Error("API Key is missing. If deploying, please set 'API_KEY' in your environment variables.");
 };
 
 /**
