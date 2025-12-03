@@ -6,7 +6,7 @@ import { AnalysisView } from './components/AnalysisView';
 import { ResultGallery } from './components/ResultGallery';
 import { AppState, AnalysisStatus, AspectRatio, SkinTone } from './types';
 import * as GeminiService from './services/geminiService';
-import { AlertCircle, RotateCcw, Key } from 'lucide-react';
+import { AlertCircle, RotateCcw, Key, ExternalLink } from 'lucide-react';
 
 export default function App() {
   const [state, setState] = useState<AppState>({
@@ -20,25 +20,29 @@ export default function App() {
   });
 
   const [hasKey, setHasKey] = useState(false);
+  const [isAIStudioEnv, setIsAIStudioEnv] = useState(false);
 
   // Check for API Key on mount
   useEffect(() => {
     const checkKey = async () => {
-      // 1. Check Env Vars
-      if (process.env.API_KEY) {
-        setHasKey(true);
-        return;
-      }
-      
-      // 2. Check AI Studio Helper
+      // 1. Check AI Studio Environment Capability
       const aistudio = (window as any).aistudio;
       if (aistudio) {
+        setIsAIStudioEnv(true);
         try {
           const selected = await aistudio.hasSelectedApiKey();
-          setHasKey(selected);
+          // Only rely on this if we don't already have an env key
+          if (!process.env.API_KEY) {
+             setHasKey(selected);
+          }
         } catch (e) {
           console.error("Error checking AI Studio key:", e);
         }
+      }
+
+      // 2. Check Env Vars (Takes precedence or complements)
+      if (process.env.API_KEY) {
+        setHasKey(true);
       }
     };
     checkKey();
@@ -60,9 +64,9 @@ export default function App() {
   };
 
   const handleImageSelect = async (base64: string) => {
-    // 1. Ensure we have a key or attempt to get one
+    // 1. Ensure we have a key or attempt to get one (if in AI Studio)
     let currentHasKey = hasKey;
-    if (!currentHasKey) {
+    if (!currentHasKey && isAIStudioEnv) {
         currentHasKey = await handleSelectKey();
     }
 
@@ -74,7 +78,7 @@ export default function App() {
       setState(prev => ({
         ...prev,
         status: AnalysisStatus.ERROR,
-        error: "Configuration Error: API Key missing. If this is a deployed app, please set the 'API_KEY' environment variable."
+        error: "Configuration Error: API Key missing. Please set the 'API_KEY' environment variable or connect a key."
       }));
       return;
     }
@@ -168,12 +172,23 @@ export default function App() {
             <div className="text-xl font-bold tracking-tight text-white">InstaCloth.ai</div>
             <div className="flex gap-4 items-center">
               {!hasKey && (
-                <button 
-                  onClick={handleSelectKey}
-                  className="text-sm bg-yellow-600/20 text-yellow-500 px-3 py-1 rounded-full border border-yellow-600/50 hover:bg-yellow-600/30 transition-colors flex items-center gap-2"
-                >
-                  <Key className="w-3 h-3" /> Connect API Key
-                </button>
+                isAIStudioEnv ? (
+                  <button 
+                    onClick={handleSelectKey}
+                    className="text-sm bg-yellow-600/20 text-yellow-500 px-3 py-1 rounded-full border border-yellow-600/50 hover:bg-yellow-600/30 transition-colors flex items-center gap-2"
+                  >
+                    <Key className="w-3 h-3" /> Connect API Key
+                  </button>
+                ) : (
+                  <a 
+                    href="https://aistudio.google.com/app/apikey"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm bg-brand-600/20 text-brand-300 px-3 py-1 rounded-full border border-brand-500/50 hover:bg-brand-600/30 transition-colors flex items-center gap-2"
+                  >
+                    <Key className="w-3 h-3" /> Get API Key
+                  </a>
+                )
               )}
               {state.originalImage && (
                 <button 
@@ -187,10 +202,28 @@ export default function App() {
         </nav>
 
         {!hasKey && !state.originalImage && (
-             <div className="mb-8 p-4 bg-blue-900/20 border border-blue-800 rounded-lg flex items-center gap-3 text-blue-200 justify-center">
-                <AlertCircle className="w-5 h-5" />
-                <p>Please select a Google Cloud Project with Billing enabled to use the AI models.</p>
-                <button onClick={handleSelectKey} className="ml-2 font-bold underline hover:text-white">Select Key</button>
+             <div className="mb-8 p-4 bg-blue-900/20 border border-blue-800 rounded-lg flex flex-col sm:flex-row items-center gap-3 text-blue-200 justify-center text-center sm:text-left">
+                <AlertCircle className="w-5 h-5 flex-shrink-0" />
+                {isAIStudioEnv ? (
+                   <>
+                      <p>Please select a Google Cloud Project with Billing enabled to use the AI models.</p>
+                      <button onClick={handleSelectKey} className="ml-2 font-bold underline hover:text-white whitespace-nowrap">Select Key</button>
+                   </>
+                ) : (
+                   <div className="flex flex-col sm:flex-row items-center gap-2">
+                      <p>No API Key detected.</p>
+                      <a 
+                        href="https://aistudio.google.com/app/apikey" 
+                        target="_blank" 
+                        rel="noreferrer"
+                        className="font-bold underline hover:text-white flex items-center gap-1"
+                      >
+                        Get API Key <ExternalLink className="w-3 h-3" />
+                      </a>
+                      <span className="hidden sm:inline text-blue-400">•</span>
+                      <span className="text-sm opacity-80">Set <code>API_KEY</code> in your environment variables.</span>
+                   </div>
+                )}
             </div>
         )}
 
