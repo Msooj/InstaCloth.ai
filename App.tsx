@@ -20,33 +20,36 @@ export default function App() {
 
   const [hasKey, setHasKey] = useState(false);
   const [isAIStudioEnv, setIsAIStudioEnv] = useState(false);
-  const [envKeyLoaded, setEnvKeyLoaded] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'testing' | 'success' | 'failed'>('idle');
 
   // Check for API Key on mount
   useEffect(() => {
     const checkKey = async () => {
-      // 1. Check AI Studio Environment Capability
+      let keyFound = false;
+
+      // 1. Check process.env (Injected by Vite)
+      try {
+        // @ts-ignore
+        if (process.env.API_KEY && process.env.API_KEY.length > 0) {
+          keyFound = true;
+        }
+      } catch (e) {
+        // process undefined
+      }
+
+      // 2. Check AI Studio
       const aistudio = (window as any).aistudio;
       if (aistudio) {
         setIsAIStudioEnv(true);
         try {
           const selected = await aistudio.hasSelectedApiKey();
-          setHasKey(selected);
+          if (selected) keyFound = true;
         } catch (e) {
           console.error("Error checking AI Studio key:", e);
         }
       }
 
-      // 2. Check process.env (Injected by Vite)
-      try {
-        if (process.env.API_KEY) {
-          setHasKey(true);
-          setEnvKeyLoaded(true);
-        }
-      } catch (e) {
-        // process is undefined
-      }
+      setHasKey(keyFound);
     };
     checkKey();
   }, []);
@@ -76,21 +79,20 @@ export default function App() {
   };
 
   const handleImageSelect = async (base64: string) => {
-    // 1. Ensure we have a key or attempt to get one (if in AI Studio)
+    // 1. Ensure we have a key
     let currentHasKey = hasKey;
+    
+    // Double check env var just in case
+    try {
+      // @ts-ignore
+      if (process.env.API_KEY) currentHasKey = true;
+    } catch(e) {}
+
     if (!currentHasKey && isAIStudioEnv) {
         currentHasKey = await handleSelectKey();
     }
 
-    // 2. Re-verify availability of key via Env or Global
-    let envKeyExists = false;
-    try {
-      envKeyExists = !!process.env.API_KEY;
-    } catch (e) {}
-    
-    const aiStudioKeyExists = !!((window as any).aistudio?.apiKey);
-
-    if (!currentHasKey && !envKeyExists && !aiStudioKeyExists) {
+    if (!currentHasKey) {
       setState(prev => ({
         ...prev,
         status: AnalysisStatus.ERROR,
@@ -99,7 +101,7 @@ export default function App() {
       return;
     }
     
-    // 3. Proceed with analysis
+    // 2. Proceed with analysis
     setState(prev => ({ 
       ...prev, 
       originalImage: base64, 
@@ -192,14 +194,14 @@ export default function App() {
             <div className="flex flex-wrap items-center gap-3">
               {/* Connection Status Doctor */}
               <div className="flex items-center gap-2 bg-slate-800/50 rounded-full px-3 py-1 border border-slate-700">
-                <span className="text-xs text-slate-400">Environment Key:</span>
-                {envKeyLoaded ? (
+                <span className="text-xs text-slate-400">API Status:</span>
+                {hasKey ? (
                   <span className="text-xs font-bold text-green-400 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" /> Loaded
+                    <CheckCircle2 className="w-3 h-3" /> Ready
                   </span>
                 ) : (
                   <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
-                    <XCircle className="w-3 h-3" /> None
+                    <XCircle className="w-3 h-3" /> Missing
                   </span>
                 )}
                 
@@ -207,7 +209,7 @@ export default function App() {
                 
                 <button 
                   onClick={runConnectionTest}
-                  disabled={connectionStatus === 'testing' || (!envKeyLoaded && !hasKey)}
+                  disabled={connectionStatus === 'testing' || !hasKey}
                   className={`text-xs font-medium px-2 py-0.5 rounded transition-colors flex items-center gap-1 ${
                     connectionStatus === 'success' ? 'bg-green-500/20 text-green-400' :
                     connectionStatus === 'failed' ? 'bg-red-500/20 text-red-400' :
@@ -217,11 +219,11 @@ export default function App() {
                   {connectionStatus === 'testing' ? (
                      <span className="animate-pulse">Testing...</span>
                   ) : connectionStatus === 'success' ? (
-                     <>OK <CheckCircle2 className="w-3 h-3" /></>
+                     <>Verified <CheckCircle2 className="w-3 h-3" /></>
                   ) : connectionStatus === 'failed' ? (
                      <>Fail <AlertCircle className="w-3 h-3" /></>
                   ) : (
-                     <>Test API <Activity className="w-3 h-3" /></>
+                     <>Test Key <Activity className="w-3 h-3" /></>
                   )}
                 </button>
               </div>

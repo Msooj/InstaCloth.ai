@@ -5,19 +5,20 @@ import { ClothAnalysis, AspectRatio, SkinTone } from "../types";
 const getAiClient = () => {
   let apiKey: string | undefined;
 
-  // 1. Check for AI Studio (IDX/Cloud Shell) specific global
-  // @ts-ignore
-  if (typeof window !== 'undefined' && window.aistudio && window.aistudio.apiKey) {
-      // @ts-ignore
-      apiKey = window.aistudio.apiKey;
+  // 1. Check for standard process.env (Injected by Vite define in vite.config.ts)
+  try {
+    // @ts-ignore
+    apiKey = process.env.API_KEY;
+  } catch (e) {
+    // Ignore if process is undefined
   }
-  
-  // 2. Check for standard process.env (Injected by Vite define in vite.config.ts)
+
+  // 2. Fallback: Check for AI Studio (IDX/Cloud Shell) specific global
   if (!apiKey) {
-    try {
-      apiKey = process.env.API_KEY;
-    } catch (e) {
-      // Ignore ReferenceError if process is not defined
+    // @ts-ignore
+    if (typeof window !== 'undefined' && window.aistudio && window.aistudio.apiKey) {
+        // @ts-ignore
+        apiKey = window.aistudio.apiKey;
     }
   }
 
