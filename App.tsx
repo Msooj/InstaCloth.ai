@@ -5,7 +5,7 @@ import { AnalysisView } from './components/AnalysisView';
 import { ResultGallery } from './components/ResultGallery';
 import { AppState, AnalysisStatus, AspectRatio, SkinTone } from './types';
 import * as GeminiService from './services/geminiService';
-import { AlertCircle, RotateCcw, Key, ExternalLink } from 'lucide-react';
+import { AlertCircle, RotateCcw, Key, ExternalLink, CheckCircle2, XCircle, Activity } from 'lucide-react';
 
 export default function App() {
   const [state, setState] = useState<AppState>({
@@ -20,6 +20,8 @@ export default function App() {
 
   const [hasKey, setHasKey] = useState(false);
   const [isAIStudioEnv, setIsAIStudioEnv] = useState(false);
+  const [envKeyLoaded, setEnvKeyLoaded] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<'idle' | 'testing' | 'success' | 'failed'>('idle');
 
   // Check for API Key on mount
   useEffect(() => {
@@ -40,6 +42,7 @@ export default function App() {
       try {
         if (process.env.API_KEY) {
           setHasKey(true);
+          setEnvKeyLoaded(true);
         }
       } catch (e) {
         // process is undefined
@@ -61,6 +64,15 @@ export default function App() {
       }
     }
     return false;
+  };
+
+  const runConnectionTest = async () => {
+    setConnectionStatus('testing');
+    const result = await GeminiService.validateConnection();
+    setConnectionStatus(result ? 'success' : 'failed');
+    if (result) {
+        setTimeout(() => setConnectionStatus('idle'), 3000);
+    }
   };
 
   const handleImageSelect = async (base64: string) => {
@@ -92,7 +104,7 @@ export default function App() {
       ...prev, 
       originalImage: base64, 
       status: AnalysisStatus.ANALYZING, 
-      error: null,
+      error: null, 
       result: null 
     }));
 
@@ -172,16 +184,55 @@ export default function App() {
       </div>
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
-        <nav className="flex justify-between items-center py-6 border-b border-slate-800 mb-8">
-            <div className="text-xl font-bold tracking-tight text-white">InstaCloth.ai</div>
-            <div className="flex gap-4 items-center">
+        <nav className="flex flex-col sm:flex-row justify-between items-center py-6 border-b border-slate-800 mb-8 gap-4">
+            <div className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                InstaCloth.ai
+            </div>
+            
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Connection Status Doctor */}
+              <div className="flex items-center gap-2 bg-slate-800/50 rounded-full px-3 py-1 border border-slate-700">
+                <span className="text-xs text-slate-400">Environment Key:</span>
+                {envKeyLoaded ? (
+                  <span className="text-xs font-bold text-green-400 flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3" /> Loaded
+                  </span>
+                ) : (
+                  <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
+                    <XCircle className="w-3 h-3" /> None
+                  </span>
+                )}
+                
+                <div className="w-px h-3 bg-slate-700 mx-1"></div>
+                
+                <button 
+                  onClick={runConnectionTest}
+                  disabled={connectionStatus === 'testing' || (!envKeyLoaded && !hasKey)}
+                  className={`text-xs font-medium px-2 py-0.5 rounded transition-colors flex items-center gap-1 ${
+                    connectionStatus === 'success' ? 'bg-green-500/20 text-green-400' :
+                    connectionStatus === 'failed' ? 'bg-red-500/20 text-red-400' :
+                    'bg-slate-700 hover:bg-slate-600 text-slate-300'
+                  }`}
+                >
+                  {connectionStatus === 'testing' ? (
+                     <span className="animate-pulse">Testing...</span>
+                  ) : connectionStatus === 'success' ? (
+                     <>OK <CheckCircle2 className="w-3 h-3" /></>
+                  ) : connectionStatus === 'failed' ? (
+                     <>Fail <AlertCircle className="w-3 h-3" /></>
+                  ) : (
+                     <>Test API <Activity className="w-3 h-3" /></>
+                  )}
+                </button>
+              </div>
+
               {!hasKey && (
                 isAIStudioEnv ? (
                   <button 
                     onClick={handleSelectKey}
                     className="text-sm bg-yellow-600/20 text-yellow-500 px-3 py-1 rounded-full border border-yellow-600/50 hover:bg-yellow-600/30 transition-colors flex items-center gap-2"
                   >
-                    <Key className="w-3 h-3" /> Connect API Key
+                    <Key className="w-3 h-3" /> Connect (Preview)
                   </button>
                 ) : (
                   <a 
@@ -197,7 +248,7 @@ export default function App() {
               {state.originalImage && (
                 <button 
                   onClick={handleReset}
-                  className="text-sm text-slate-400 hover:text-white flex items-center gap-2 transition-colors"
+                  className="text-sm text-slate-400 hover:text-white flex items-center gap-2 transition-colors ml-2"
                 >
                   <RotateCcw className="w-4 h-4" /> Start Over
                 </button>

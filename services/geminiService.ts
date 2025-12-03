@@ -29,6 +29,26 @@ const getAiClient = () => {
 };
 
 /**
+ * Validates the connection to Gemini API.
+ * Useful for debugging if the key is working.
+ */
+export const validateConnection = async (): Promise<boolean> => {
+  try {
+    const ai = getAiClient();
+    // Simple lightweight call to check auth
+    await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: { parts: [{ text: "ping" }] },
+      config: { maxOutputTokens: 1 }
+    });
+    return true;
+  } catch (error) {
+    console.error("Connection Validation Failed:", error);
+    return false;
+  }
+};
+
+/**
  * Analyzes the uploaded image to identify cloth type and age group.
  * Now also researches trending styles.
  */
