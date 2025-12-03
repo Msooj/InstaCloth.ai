@@ -5,7 +5,7 @@ import { AnalysisView } from './components/AnalysisView';
 import { ResultGallery } from './components/ResultGallery';
 import { AppState, AnalysisStatus, AspectRatio, SkinTone } from './types';
 import * as GeminiService from './services/geminiService';
-import { AlertCircle, RotateCcw, Key, ExternalLink, CheckCircle2, XCircle, Activity } from 'lucide-react';
+import { AlertCircle, RotateCcw, Key, ExternalLink, CheckCircle2, XCircle, Activity, ArrowRight } from 'lucide-react';
 
 export default function App() {
   const [state, setState] = useState<AppState>({
@@ -21,6 +21,7 @@ export default function App() {
   const [hasKey, setHasKey] = useState(false);
   const [isAIStudioEnv, setIsAIStudioEnv] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'testing' | 'success' | 'failed'>('idle');
+  const [manualKey, setManualKey] = useState("");
 
   // Check for API Key on mount
   useEffect(() => {
@@ -31,14 +32,20 @@ export default function App() {
       try {
         // @ts-ignore
         const envKey = process.env.API_KEY;
-        if (typeof envKey === 'string' && envKey.length > 0) {
+        if (typeof envKey === 'string' && envKey.length > 5) { // Basic length check
           keyFound = true;
         }
       } catch (e) {
-        // process undefined or other error
+        // process undefined
       }
 
-      // 2. Check AI Studio
+      // 2. Check Local Storage (Manual Override)
+      const localKey = localStorage.getItem('INSTACLOTH_API_KEY');
+      if (localKey && localKey.length > 5) {
+        keyFound = true;
+      }
+
+      // 3. Check AI Studio
       // @ts-ignore
       const aistudio = window.aistudio;
       if (aistudio) {
@@ -55,6 +62,15 @@ export default function App() {
     };
     checkKey();
   }, []);
+
+  const handleManualKeySubmit = () => {
+    if (manualKey.length > 10) {
+      localStorage.setItem('INSTACLOTH_API_KEY', manualKey);
+      setHasKey(true);
+      setManualKey("");
+      // Force reload to pick up key in service if needed, or just let state update
+    }
+  };
 
   const handleSelectKey = async (): Promise<boolean> => {
     // @ts-ignore
@@ -82,25 +98,23 @@ export default function App() {
   };
 
   const handleImageSelect = async (base64: string) => {
-    // 1. Ensure we have a key
+    // 1. Ensure we have a key (double check)
     let currentHasKey = hasKey;
     
-    // Double check env var just in case
-    try {
-      // @ts-ignore
-      const envKey = process.env.API_KEY;
-      if (typeof envKey === 'string' && envKey.length > 0) currentHasKey = true;
-    } catch(e) {}
-
     if (!currentHasKey && isAIStudioEnv) {
         currentHasKey = await handleSelectKey();
+    }
+
+    if (!currentHasKey) {
+      // Check local storage one last time
+      if (localStorage.getItem('INSTACLOTH_API_KEY')) currentHasKey = true;
     }
 
     if (!currentHasKey) {
       setState(prev => ({
         ...prev,
         status: AnalysisStatus.ERROR,
-        error: "Configuration Error: API Key missing. Please set the 'API_KEY' environment variable or connect a key."
+        error: "Configuration Error: API Key missing. Please enter your API Key above."
       }));
       return;
     }
@@ -232,25 +246,6 @@ export default function App() {
                 </button>
               </div>
 
-              {!hasKey && (
-                isAIStudioEnv ? (
-                  <button 
-                    onClick={handleSelectKey}
-                    className="text-sm bg-yellow-600/20 text-yellow-500 px-3 py-1 rounded-full border border-yellow-600/50 hover:bg-yellow-600/30 transition-colors flex items-center gap-2"
-                  >
-                    <Key className="w-3 h-3" /> Connect (Preview)
-                  </button>
-                ) : (
-                  <a 
-                    href="https://aistudio.google.com/app/apikey"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm bg-brand-600/20 text-brand-300 px-3 py-1 rounded-full border border-brand-500/50 hover:bg-brand-600/30 transition-colors flex items-center gap-2"
-                  >
-                    <Key className="w-3 h-3" /> Get API Key
-                  </a>
-                )
-              )}
               {state.originalImage && (
                 <button 
                   onClick={handleReset}
@@ -263,37 +258,57 @@ export default function App() {
         </nav>
 
         {!hasKey && !state.originalImage && (
-             <div className="mb-8 p-4 bg-blue-900/20 border border-blue-800 rounded-lg flex flex-col sm:flex-row items-center gap-3 text-blue-200 justify-center text-center sm:text-left">
-                <AlertCircle className="w-5 h-5 flex-shrink-0" />
+             <div className="mb-8 p-6 bg-slate-800/80 border border-slate-700 rounded-2xl shadow-xl flex flex-col items-center gap-4 text-center max-w-2xl mx-auto">
+                <div className="p-3 bg-slate-700 rounded-full">
+                  <Key className="w-6 h-6 text-slate-300" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-white">API Key Required</h3>
+                  <p className="text-slate-400 text-sm mt-1">
+                    The application needs a valid Gemini API key to function. 
+                    {isAIStudioEnv ? " Select a project below." : " Enter your key manually if environment detection failed."}
+                  </p>
+                </div>
+                
                 {isAIStudioEnv ? (
-                   <>
-                      <p>Please select a Google Cloud Project with Billing enabled to use the AI models.</p>
-                      <button onClick={handleSelectKey} className="ml-2 font-bold underline hover:text-white whitespace-nowrap">Select Key</button>
-                   </>
+                   <button 
+                      onClick={handleSelectKey} 
+                      className="px-6 py-2 bg-brand-600 hover:bg-brand-500 text-white font-medium rounded-lg transition-colors"
+                   >
+                      Select Google Cloud Project
+                   </button>
                 ) : (
-                   <div className="flex flex-col sm:flex-row items-center gap-2">
-                      <p>No API Key detected.</p>
-                      <a 
-                        href="https://aistudio.google.com/app/apikey" 
-                        target="_blank" 
-                        rel="noreferrer"
-                        className="font-bold underline hover:text-white flex items-center gap-1"
-                      >
-                        Get API Key <ExternalLink className="w-3 h-3" />
-                      </a>
-                      <span className="hidden sm:inline text-blue-400">•</span>
-                      <span className="text-sm opacity-80">Check <code>.env</code> file.</span>
+                   <div className="w-full max-w-md flex flex-col gap-2">
+                      <div className="flex gap-2">
+                        <input 
+                          type="password" 
+                          value={manualKey}
+                          onChange={(e) => setManualKey(e.target.value)}
+                          placeholder="Paste your API Key here (AIza...)"
+                          className="flex-1 bg-slate-900 border border-slate-600 rounded-lg px-4 py-2 text-sm text-white focus:ring-2 focus:ring-brand-500 outline-none"
+                        />
+                        <button 
+                          onClick={handleManualKeySubmit}
+                          disabled={manualKey.length < 10}
+                          className="bg-brand-600 disabled:bg-slate-700 disabled:text-slate-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                        >
+                          Save <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        Don't have one? <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer" className="text-brand-400 hover:underline">Get a key from AI Studio</a>
+                      </p>
                    </div>
                 )}
             </div>
         )}
 
         {!state.originalImage ? (
-          <div className="space-y-12 animate-in fade-in zoom-in duration-500">
+          <div className={`space-y-12 animate-in fade-in zoom-in duration-500 ${!hasKey ? 'opacity-50 pointer-events-none blur-sm' : ''}`}>
             <Hero />
             <UploadZone 
               onImageSelected={handleImageSelect} 
-              disabled={state.status === AnalysisStatus.ANALYZING} 
+              disabled={state.status === AnalysisStatus.ANALYZING || !hasKey} 
             />
              {state.error && !state.analysis && (
                <div className="max-w-xl mx-auto mt-8 p-4 bg-red-900/20 border border-red-800 rounded-lg flex items-center gap-3 text-red-200">

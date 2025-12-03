@@ -13,8 +13,16 @@ const getAiClient = () => {
     // Ignore if process is undefined
   }
 
-  // 2. Fallback: Check for AI Studio (IDX/Cloud Shell) specific global
-  if (!apiKey) {
+  // 2. Fallback: Check for Local Storage (Manual Override)
+  if (!apiKey || apiKey.length === 0) {
+    if (typeof window !== 'undefined') {
+      const localKey = localStorage.getItem('INSTACLOTH_API_KEY');
+      if (localKey) apiKey = localKey;
+    }
+  }
+
+  // 3. Fallback: Check for AI Studio (IDX/Cloud Shell) specific global
+  if (!apiKey || apiKey.length === 0) {
     // @ts-ignore
     if (typeof window !== 'undefined' && window.aistudio && window.aistudio.apiKey) {
         // @ts-ignore
@@ -22,11 +30,11 @@ const getAiClient = () => {
     }
   }
 
-  if (apiKey) {
+  if (apiKey && apiKey.length > 0) {
     return new GoogleGenAI({ apiKey });
   }
 
-  throw new Error("API Key is missing. Please check your .env file or configuration.");
+  throw new Error("API Key is missing. Please enter your API Key in the settings or check your .env file.");
 };
 
 /**
